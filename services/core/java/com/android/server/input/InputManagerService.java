@@ -2820,10 +2820,46 @@ public class InputManagerService extends IInputManager.Stub
         }
     }
 
+    private boolean isXiaomiPenPhantomKey(KeyEvent event) {
+        switch (event.getScanCode()) {
+            case 13:
+            case 78:
+            case 117:
+                break;
+            default:
+                return false;
+        }
+        final int deviceId = event.getDeviceId();
+        synchronized (mInputDevicesLock) {
+            for (InputDevice device : mInputDevices) {
+                if (device.getId() != deviceId) {
+                    continue;
+                }
+                if (device.getVendorId() != 0x0022) {
+                    return false;
+                }
+                switch (device.getProductId()) {
+                    case 0x3280:
+                    case 0x3281:
+                    case 0x4d80:
+                    case 0x4d81:
+                    case 0x5081:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        }
+        return false;
+    }
+
     // Native callback.
     @SuppressWarnings("unused")
     @VisibleForTesting
     public int interceptKeyBeforeQueueing(KeyEvent event, int policyFlags) {
+        if (isXiaomiPenPhantomKey(event)) {
+            return 0;
+        }
         notifyKeyActivityListeners(event);
         synchronized (mFocusEventDebugViewLock) {
             if (mFocusEventDebugView != null) {
