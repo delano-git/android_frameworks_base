@@ -2560,8 +2560,9 @@ public class InputManagerService extends IInputManager.Stub
                 return true;
             }
             final int deviceClass = btClass.getDeviceClass();
-            return (deviceClass & BluetoothClass.Device.PERIPHERAL_POINTING)
-                    == BluetoothClass.Device.PERIPHERAL_POINTING;
+            return deviceClass == BluetoothClass.Device.PERIPHERAL_NON_KEYBOARD_NON_POINTING
+                    || (deviceClass & BluetoothClass.Device.PERIPHERAL_POINTING)
+                            == BluetoothClass.Device.PERIPHERAL_POINTING;
         } catch (IllegalArgumentException e) {
             return true;
         }
