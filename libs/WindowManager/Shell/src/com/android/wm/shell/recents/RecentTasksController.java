@@ -794,7 +794,7 @@ public class RecentTasksController implements TaskStackListenerCallback,
             //          above), add them to the end of the final list (the actual order doesn't
             //          matter for Overview)
             for (var desk : mTmpDesks.values()) {
-                if (!desk.mHasVisibleTasks && (desk.hasTasks() || shouldIncludeEmptyDesktops)) {
+                if (!desk.mHasVisibleTasks && shouldShowDesk(desk, shouldIncludeEmptyDesktops)) {
                     groupedTasks.add(desk.createDeskTaskInfo());
                 }
             }
@@ -802,13 +802,25 @@ public class RecentTasksController implements TaskStackListenerCallback,
         } else {
             // Add the desktop tasks at the end of the list
             for (var desk : mTmpDesks.values()) {
-                if (desk.hasTasks() || shouldIncludeEmptyDesktops) {
+                if (shouldShowDesk(desk, shouldIncludeEmptyDesktops)) {
                     groupedTasks.add(desk.createDeskTaskInfo());
                 }
             }
         }
 
         return groupedTasks;
+    }
+
+    private boolean shouldShowDesk(Desk desk, boolean includeEmptyDesktops) {
+        if (desk.hasTasks()) {
+            return true;
+        }
+        if (!includeEmptyDesktops || mDesktopUserRepositories.isEmpty()) {
+            return false;
+        }
+        final Integer activeDeskId =
+                mDesktopUserRepositories.get().getCurrent().getActiveDeskId(desk.mDisplayId);
+        return activeDeskId != null && activeDeskId == desk.mDeskId;
     }
 
     /**
