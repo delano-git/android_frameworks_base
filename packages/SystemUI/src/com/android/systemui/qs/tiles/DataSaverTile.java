@@ -15,6 +15,7 @@
 package com.android.systemui.qs.tiles;
 
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -138,6 +139,12 @@ public class DataSaverTile extends QSTileImpl<BooleanState> implements
         mState.value = !mDataSaverController.isDataSaverEnabled();
         mDataSaverController.setDataSaverEnabled(mState.value);
         refreshState(mState.value);
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return mContext.getPackageManager().hasSystemFeature(
+                PackageManager.FEATURE_TELEPHONY_DATA);
     }
 
     @Override

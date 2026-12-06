@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.tiles.impl.saver.domain.interactor
 
+import android.content.pm.PackageManager
 import android.os.UserHandle
 import android.testing.LeakCheck
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -37,16 +38,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DataSaverTileDataInteractorTest : SysuiTestCase() {
     private val controller: FakeDataSaverController = FakeDataSaverController(LeakCheck())
-    private val underTest: DataSaverTileDataInteractor = DataSaverTileDataInteractor(controller)
+    private val underTest: DataSaverTileDataInteractor = DataSaverTileDataInteractor(context, controller)
 
     @Test
-    fun isAvailableRegardlessOfController() = runTest {
+    fun isAvailableOnlyWithMobileData() = runTest {
         controller.setDataSaverEnabled(false)
 
         runCurrent()
         val availability by collectLastValue(underTest.availability(TEST_USER))
 
-        Truth.assertThat(availability).isTrue()
+        Truth.assertThat(availability)
+            .isEqualTo(
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_DATA)
+            )
     }
 
     @Test
