@@ -89,6 +89,8 @@ import com.android.server.display.utils.SensorUtils;
 import com.android.server.sensors.SensorManagerInternal;
 import com.android.server.statusbar.StatusBarManagerInternal;
 
+import lineageos.providers.LineageSettings;
+
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -957,6 +959,9 @@ public class DisplayModeDirector {
                 Settings.System.getUriFor(Settings.System.MIN_REFRESH_RATE);
         private final Uri mLowPowerModeSetting =
                 Settings.Global.getUriFor(Settings.Global.LOW_POWER_MODE);
+        private final Uri mRefreshRateOverridePowerSaveSetting =
+                LineageSettings.System.getUriFor(
+                        LineageSettings.System.REFRESH_RATE_OVERRIDE_POWER_SAVE);
         private final Uri mMatchContentFrameRateSetting =
                 Settings.Secure.getUriFor(Settings.Secure.MATCH_CONTENT_FRAME_RATE);
 
@@ -1026,6 +1031,8 @@ public class DisplayModeDirector {
             mInjector.registerMinRefreshRateObserver(cr, this);
             cr.registerContentObserver(mLowPowerModeSetting, /* notifyDescendants= */ false, this,
                     UserHandle.USER_ALL);
+            cr.registerContentObserver(mRefreshRateOverridePowerSaveSetting,
+                    /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             cr.registerContentObserver(mMatchContentFrameRateSetting,
                     /* notifyDescendants= */ false, this, UserHandle.USER_ALL);
             mInjector.registerDisplayListener(mDisplayListener, mHandler);
@@ -1068,7 +1075,8 @@ public class DisplayModeDirector {
             synchronized (mLock) {
                 if (mPeakRefreshRateSetting.equals(uri) || mMinRefreshRateSetting.equals(uri)) {
                     updateRefreshRateSettingLocked();
-                } else if (mLowPowerModeSetting.equals(uri)) {
+                } else if (mLowPowerModeSetting.equals(uri)
+                        || mRefreshRateOverridePowerSaveSetting.equals(uri)) {
                     updateLowPowerModeSettingLocked();
                 } else if (mMatchContentFrameRateSetting.equals(uri)) {
                     updateModeSwitchingTypeSettingLocked();
@@ -1109,8 +1117,12 @@ public class DisplayModeDirector {
 
         @GuardedBy("mLock")
         private void updateLowPowerModeSettingLocked() {
-            mIsLowPower = Settings.Global.getInt(mContext.getContentResolver(),
-                    Settings.Global.LOW_POWER_MODE, 0 /*default*/) != 0;
+            final boolean overridePowerSave = LineageSettings.System.getIntForUser(
+                    mContext.getContentResolver(),
+                    LineageSettings.System.REFRESH_RATE_OVERRIDE_POWER_SAVE, 0,
+                    UserHandle.USER_CURRENT) != 0;
+            mIsLowPower = !overridePowerSave && Settings.Global.getInt(
+                    mContext.getContentResolver(), Settings.Global.LOW_POWER_MODE, 0) != 0;
             final Vote vote;
             if (mIsLowPower) {
                 vote = Vote.forRenderFrameRates(0f, 60f);
