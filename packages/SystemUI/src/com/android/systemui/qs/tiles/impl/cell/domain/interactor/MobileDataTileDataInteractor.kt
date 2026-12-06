@@ -17,6 +17,7 @@
 package com.android.systemui.qs.tiles.impl.cell.domain.interactor
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.UserHandle
 import com.android.settingslib.graph.SignalDrawable
 import com.android.systemui.Flags as AconfigFlags
@@ -140,6 +141,7 @@ constructor(
     override fun availability(user: UserHandle): Flow<Boolean> = flowOf(isAvailable())
 
     fun isAvailable(): Boolean {
-        return AconfigFlags.qsSplitInternetTile()
+        return AconfigFlags.qsSplitInternetTile() &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_DATA)
     }
 }

@@ -16,8 +16,11 @@
 
 package com.android.systemui.qs.tiles.impl.saver.domain.interactor
 
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.UserHandle
 import com.android.systemui.common.coroutine.ConflatedCallbackFlow
+import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.qs.tiles.base.domain.interactor.QSTileDataInteractor
 import com.android.systemui.qs.tiles.base.domain.model.DataUpdateTrigger
 import com.android.systemui.qs.tiles.impl.saver.domain.model.DataSaverTileModel
@@ -30,8 +33,10 @@ import kotlinx.coroutines.flow.flowOf
 /** Observes data saver state changes providing the [DataSaverTileModel]. */
 class DataSaverTileDataInteractor
 @Inject
-constructor(private val dataSaverController: DataSaverController) :
-    QSTileDataInteractor<DataSaverTileModel> {
+constructor(
+    @Application private val context: Context,
+    private val dataSaverController: DataSaverController,
+) : QSTileDataInteractor<DataSaverTileModel> {
 
     override fun tileData(
         user: UserHandle,
@@ -47,5 +52,7 @@ constructor(private val dataSaverController: DataSaverController) :
             awaitClose { dataSaverController.removeCallback(callback) }
         }
 
-    override fun availability(user: UserHandle): Flow<Boolean> = flowOf(true)
+    override fun availability(user: UserHandle): Flow<Boolean> = flowOf(
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_DATA)
+    )
 }
