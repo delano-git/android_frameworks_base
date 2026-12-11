@@ -18,8 +18,18 @@
 package com.android.systemui.qs.tiles
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.database.ContentObserver
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
@@ -42,6 +52,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.qs.logging.QSLogger
 import com.android.systemui.qs.tileimpl.QSTileImpl
+import com.android.systemui.qs.tileimpl.QSTileImpl.DrawableIcon
 import com.android.systemui.qs.QSHost
 import com.android.systemui.qs.QsEventLogger
 import com.android.systemui.res.R
@@ -91,7 +102,7 @@ class RefreshRateTile @Inject constructor(
 
     override fun newTileState() =
         State().also {
-            it.icon = icon
+            it.icon = fallbackIcon
             it.state = Tile.STATE_ACTIVE
         }
 
@@ -118,8 +129,10 @@ class RefreshRateTile @Inject constructor(
     }
 
     override protected fun handleUpdateState(state: State, arg: Any?) {
+        val rate = getCurrentRate()
         state.label = tileLabel
-        state.secondaryLabel = "${getCurrentRate()} Hz"
+        state.icon = rateIcon(rate)
+        state.secondaryLabel = "$rate Hz"
         state.contentDescription = "$tileLabel, ${state.secondaryLabel}"
     }
 
@@ -144,6 +157,64 @@ class RefreshRateTile @Inject constructor(
         if (LineageSettings.System.getIntForUser(
                 resolver, key, -1, UserHandle.USER_CURRENT) == -1) {
             LineageSettings.System.putIntForUser(resolver, key, 1, UserHandle.USER_CURRENT)
+        }
+    }
+
+    private fun rateIcon(rate: Int): Icon =
+        if (rate > 0) DrawableIcon(RateDrawable(mContext, rate)) else fallbackIcon
+
+    private class RateDrawable(private val context: Context, private val rate: Int) : Drawable() {
+        private val ring: Drawable = context.getDrawable(R.drawable.ic_refresh_rate_ring)!!.mutate()
+        private val text = rate.toString()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        private val textBounds = Rect()
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            ring.bounds = b
+            ring.draw(canvas)
+            paint.textSize = b.height() * 0.42f
+            val maxWidth = b.width() * 0.56f
+            paint.getTextBounds(text, 0, text.length, textBounds)
+            if (textBounds.width() > maxWidth) {
+                paint.textSize *= maxWidth / textBounds.width()
+                paint.getTextBounds(text, 0, text.length, textBounds)
+            }
+            canvas.drawText(text, b.exactCenterX(), b.exactCenterY() - textBounds.exactCenterY(),
+                paint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            ring.alpha = alpha
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            ring.colorFilter = colorFilter
+            paint.colorFilter = colorFilter
+        }
+
+        override fun setTintList(tint: ColorStateList?) {
+            ring.setTintList(tint)
+            paint.color = tint?.defaultColor ?: Color.BLACK
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+        override fun getIntrinsicWidth(): Int = ring.intrinsicWidth
+
+        override fun getIntrinsicHeight(): Int = ring.intrinsicHeight
+
+        override fun getConstantState(): ConstantState = RateState(context, rate)
+
+        private class RateState(val context: Context, val rate: Int) : ConstantState() {
+            override fun newDrawable(): Drawable = RateDrawable(context, rate)
+
+            override fun getChangingConfigurations(): Int = 0
         }
     }
 
@@ -172,7 +243,7 @@ class RefreshRateTile @Inject constructor(
         const val TILE_SPEC = "refresh_rate"
 
         private val RATES = listOf(60, 90, 120, 144)
-        private val icon: Icon = ResourceIcon.get(R.drawable.ic_refresh_rate)
+        private val fallbackIcon: Icon = ResourceIcon.get(R.drawable.ic_refresh_rate)
         private val displaySettingsIntent = Intent().setComponent(ComponentName("com.android.settings",
             "com.android.settings.Settings\$DisplaySettingsActivity"))
     }
