@@ -25,6 +25,8 @@ import android.annotation.Nullable;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
 import android.os.SystemProperties;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.view.Display;
 import android.view.WindowManager;
 import android.window.DesktopExperienceFlags;
@@ -156,6 +158,9 @@ public class DesktopModeStatus {
         if (!canEnterDesktopMode(context)) {
             return false;
         }
+        if (isAxPcModeDisplay(context, display.getDisplayId())) {
+            return false;
+        }
         if (!enforceDeviceRestrictions()) {
             return true;
         }
@@ -169,6 +174,20 @@ public class DesktopModeStatus {
         }
         final WindowManager wm = context.getSystemService(WindowManager.class);
         return wm != null && wm.isEligibleForDesktopMode(display.getDisplayId());
+    }
+
+    private static boolean isAxPcModeDisplay(@NonNull Context context, int displayId) {
+        final int target = Settings.Secure.getIntForUser(context.getContentResolver(),
+                "ax_pc_mode_target_display_id", Display.INVALID_DISPLAY,
+                UserHandle.USER_CURRENT);
+        if (target == Display.INVALID_DISPLAY || target != displayId) {
+            return false;
+        }
+        if (displayId != Display.DEFAULT_DISPLAY) {
+            return true;
+        }
+        return Settings.Secure.getIntForUser(context.getContentResolver(), "ax_pc_mode", 0,
+                UserHandle.USER_CURRENT) == 1;
     }
 
     /**

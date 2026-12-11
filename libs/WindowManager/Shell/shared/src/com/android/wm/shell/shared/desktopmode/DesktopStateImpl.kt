@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.pm.PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
 import android.hardware.display.DisplayManager
 import android.os.SystemProperties
+import android.os.UserHandle
 import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
@@ -32,6 +33,8 @@ import com.android.wm.shell.shared.bubbles.BubbleAnythingFlagHelper
 
 @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
 class DesktopStateImpl(context: Context) : DesktopState {
+
+    private val contentResolver = context.contentResolver
 
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val displayManager = context.getSystemService(DisplayManager::class.java)
@@ -118,6 +121,7 @@ class DesktopStateImpl(context: Context) : DesktopState {
 
     override fun isDesktopModeSupportedOnDisplay(display: Display): Boolean {
         if (!canEnterDesktopMode) return false
+        if (isAxPcModeDisplay(display.displayId)) return false
         if (!enforceDeviceRestrictions) return true
         if (display.type == Display.TYPE_INTERNAL) return canInternalDisplayHostDesktops
         if (!DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue) return false
@@ -125,6 +129,16 @@ class DesktopStateImpl(context: Context) : DesktopState {
     }
 
     override fun isProjectedMode(): Boolean = projectedModeState.isProjectedMode
+
+    private fun isAxPcModeDisplay(displayId: Int): Boolean {
+        val target = Settings.Secure.getIntForUser(
+            contentResolver, AX_PC_MODE_TARGET_DISPLAY_ID, Display.INVALID_DISPLAY,
+            UserHandle.USER_CURRENT)
+        if (target == Display.INVALID_DISPLAY || target != displayId) return false
+        if (displayId != Display.DEFAULT_DISPLAY) return true
+        return Settings.Secure.getIntForUser(
+            contentResolver, AX_PC_MODE, 0, UserHandle.USER_CURRENT) == 1
+    }
 
     private val deviceHasLargeScreen =
         displayManager?.getDisplays(DisplayManager.DISPLAY_CATEGORY_ALL_INCLUDING_DISABLED)
@@ -160,6 +174,9 @@ class DesktopStateImpl(context: Context) : DesktopState {
         @VisibleForTesting
         const val ENTER_DESKTOP_BY_DEFAULT_ON_FREEFORM_DISPLAY_SYS_PROP =
             "persist.wm.debug.enter_desktop_by_default_on_freeform_display"
+
+        private const val AX_PC_MODE = "ax_pc_mode"
+        private const val AX_PC_MODE_TARGET_DISPLAY_ID = "ax_pc_mode_target_display_id"
 
         @Volatile
         private var instance: DesktopState? = null
