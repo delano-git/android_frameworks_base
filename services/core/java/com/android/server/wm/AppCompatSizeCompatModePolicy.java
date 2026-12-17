@@ -194,7 +194,9 @@ class AppCompatSizeCompatModePolicy {
     }
 
     void clearSizeCompatModeIfNeededOnResolveOverrideConfiguration() {
-        if (mAppCompatDisplayInsets == null || !mActivityRecord.isUniversalResizeable()) {
+        if (mAppCompatDisplayInsets == null || (!mActivityRecord.isUniversalResizeable()
+                && mActivityRecord.mWmService.mAppRotationOverrides.getAngles(mActivityRecord)
+                        == AppRotationOverrides.FOLLOW_APP)) {
             return;
         }
         clearSizeCompatModeAttributes();
@@ -458,6 +460,10 @@ class AppCompatSizeCompatModePolicy {
             // If the user has forced the applications aspect ratio to be fullscreen, don't use size
             // compatibility mode in any situation. The user has been warned and therefore accepts
             // the risk of the application misbehaving.
+            return false;
+        }
+        if (mActivityRecord.mWmService.mAppRotationOverrides.getAngles(mActivityRecord)
+                != AppRotationOverrides.FOLLOW_APP) {
             return false;
         }
         switch (supportsSizeChanges()) {

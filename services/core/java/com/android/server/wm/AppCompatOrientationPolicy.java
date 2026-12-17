@@ -60,6 +60,10 @@ class AppCompatOrientationPolicy {
         if (aspectRatioOverrides.shouldIgnoreActivitySizeRestrictionsForDisplay()) {
             return SCREEN_ORIENTATION_USER;
         }
+        if (mActivityRecord.mWmService.mAppRotationOverrides.getAngles(mActivityRecord)
+                != AppRotationOverrides.FOLLOW_APP) {
+            return SCREEN_ORIENTATION_USER;
+        }
         final DisplayContent displayContent = mActivityRecord.mDisplayContent;
         final boolean isIgnoreOrientationRequestEnabled = displayContent != null
                 && displayContent.getIgnoreOrientationRequest();

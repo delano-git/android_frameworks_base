@@ -211,6 +211,8 @@ public class DisplayRotation {
 
     private int mUserRotationAngles = -1;
 
+    private int mLastAppRotationAngles = AppRotationOverrides.FOLLOW_APP;
+
     @WindowManagerPolicy.UserRotationMode
     private int mUserRotationMode = WindowManagerPolicy.USER_ROTATION_FREE;
 
@@ -463,10 +465,16 @@ public class DisplayRotation {
     }
 
     boolean updateOrientation(@ScreenOrientation int newOrientation, boolean forceUpdate) {
-        if (newOrientation == mLastOrientation && !forceUpdate) {
+        final int appRotationAngles = newOrientation == ActivityInfo.SCREEN_ORIENTATION_USER
+                ? mService.mAppRotationOverrides.getAngles(
+                        mDisplayContent.getLastOrientationSourceApp())
+                : AppRotationOverrides.FOLLOW_APP;
+        if (newOrientation == mLastOrientation && appRotationAngles == mLastAppRotationAngles
+                && !forceUpdate) {
             return false;
         }
         mLastOrientation = newOrientation;
+        mLastAppRotationAngles = appRotationAngles;
         if (newOrientation != mCurrentAppOrientation) {
             mCurrentAppOrientation = newOrientation;
             if (isDefaultDisplay) {
@@ -550,10 +558,12 @@ public class DisplayRotation {
         @ScreenOrientation
         final int lastOrientation = mLastOrientation;
         @Surface.Rotation
-        int rotation = rotationForOrientation(lastOrientation, oldRotation);
+        int rotation = rotationForOrientation(lastOrientation, oldRotation,
+                mLastAppRotationAngles);
 
         // Preserve locked user rotation across screen off/on and keyguard
         if (getEnableLockScreenRotation()
+                && mLastAppRotationAngles == AppRotationOverrides.FOLLOW_APP
                 && mUserRotationMode == WindowManagerPolicy.USER_ROTATION_LOCKED) {
             final WindowContainer source = mDisplayContent.getLastOrientationSource();
             final boolean isAppRequest = source != null &&
@@ -1092,7 +1102,8 @@ public class DisplayRotation {
      */
     boolean needsUpdate() {
         final int oldRotation = mRotation;
-        final int rotation = rotationForOrientation(mLastOrientation, oldRotation);
+        final int rotation = rotationForOrientation(mLastOrientation, oldRotation,
+                mLastAppRotationAngles);
         return oldRotation != rotation;
     }
 
@@ -1123,9 +1134,18 @@ public class DisplayRotation {
     @Surface.Rotation
     int rotationForOrientation(@ScreenOrientation int orientation,
             @Surface.Rotation int lastRotation) {
+        return rotationForOrientation(orientation, lastRotation, AppRotationOverrides.FOLLOW_APP);
+    }
+
+    @Surface.Rotation
+    int rotationForOrientation(@ScreenOrientation int orientation,
+            @Surface.Rotation int lastRotation, int appRotationAngles) {
         if (mDisplayPolicy.isAxPcModeEnabled()) {
             orientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         }
+        final boolean useAppRotationAngles =
+                appRotationAngles != AppRotationOverrides.FOLLOW_APP
+                        && orientation == ActivityInfo.SCREEN_ORIENTATION_USER;
 
         ProtoLog.v(WM_DEBUG_ORIENTATION,
                 "rotationForOrientation(orient=%s (%d), last=%s (%d)); user=%s (%d) %s",
@@ -1234,7 +1254,8 @@ public class DisplayRotation {
             boolean allowed = true;
             if (orientation != ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                     && orientation != ActivityInfo.SCREEN_ORIENTATION_FULL_USER) {
-                allowed = RotationPolicy.isRotationAllowed(sensorRotation, mUserRotationAngles,
+                allowed = RotationPolicy.isRotationAllowed(sensorRotation,
+                        useAppRotationAngles ? appRotationAngles : mUserRotationAngles,
                         getAllowAllRotations() != ALLOW_ALL_ROTATIONS_DISABLED);
             }
             if (allowed) {
@@ -1317,6 +1338,10 @@ public class DisplayRotation {
             default:
                 // For USER, UNSPECIFIED, NOSENSOR, SENSOR and FULL_SENSOR,
                 // just return the preferred orientation we already calculated.
+                if (useAppRotationAngles) {
+                    return AppRotationOverrides.constrain(preferredRotation, lastRotation,
+                            appRotationAngles);
+                }
                 if (preferredRotation >= 0) {
                     return preferredRotation;
                 }
@@ -1357,6 +1382,9 @@ public class DisplayRotation {
     }
 
     private boolean isValidRotationChoice(final int preferredRotation) {
+        if (mLastAppRotationAngles != AppRotationOverrides.FOLLOW_APP) {
+            return AppRotationOverrides.isAllowed(preferredRotation, mLastAppRotationAngles);
+        }
         // Determine if the given app orientation is compatible with the provided rotation choice.
         switch (mCurrentAppOrientation) {
             case ActivityInfo.SCREEN_ORIENTATION_FULL_USER:
@@ -1592,7 +1620,8 @@ public class DisplayRotation {
         pw.println(prefix + "DisplayRotation");
         pw.println(prefix + "  mCurrentAppOrientation="
                 + ActivityInfo.screenOrientationToString(mCurrentAppOrientation));
-        pw.println(prefix + "  mLastOrientation=" + mLastOrientation);
+        pw.println(prefix + "  mLastOrientation=" + mLastOrientation
+                + " mLastAppRotationAngles=" + mLastAppRotationAngles);
         pw.print(prefix + "  mRotation=" + mRotation);
         pw.println(" mDeferredRotationPauseCount=" + mDeferredRotationPauseCount);
 

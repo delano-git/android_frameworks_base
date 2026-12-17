@@ -801,6 +801,7 @@ public class WindowManagerService extends IWindowManager.Stub
     WindowManagerInternal.OnImeRequestedChangedListener mOnImeRequestedChangedListener;
 
     SettingsObserver mSettingsObserver;
+    final AppRotationOverrides mAppRotationOverrides = new AppRotationOverrides(this);
     final EmbeddedWindowController mEmbeddedWindowController;
     final AnrController mAnrController;
 
@@ -858,6 +859,8 @@ public class WindowManagerService extends IWindowManager.Stub
                 Settings.Global.MAXIMUM_OBSCURING_OPACITY_FOR_TOUCH);
         private final Uri mDevelopmentOverrideDesktopExperienceUri = Settings.Global.getUriFor(
                 Settings.Global.DEVELOPMENT_OVERRIDE_DESKTOP_EXPERIENCE_FEATURES);
+        private final Uri mAppAllowedRotationsUri = Settings.Secure.getUriFor(
+                AppRotationOverrides.SETTING_APP_ALLOWED_ROTATIONS);
 
         public SettingsObserver() {
             super(new Handler());
@@ -897,6 +900,8 @@ public class WindowManagerService extends IWindowManager.Stub
             resolver.registerContentObserver(mMaximumObscuringOpacityForTouchUri, false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(mDevelopmentOverrideDesktopExperienceUri, false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(mAppAllowedRotationsUri, false, this,
                     UserHandle.USER_ALL);
         }
 
@@ -950,6 +955,11 @@ public class WindowManagerService extends IWindowManager.Stub
                 return;
             }
 
+            if (mAppAllowedRotationsUri.equals(uri)) {
+                updateAppAllowedRotations();
+                return;
+            }
+
             @UpdateAnimationScaleMode
             final int mode;
             if (mWindowAnimationScaleUri.equals(uri)) {
@@ -970,6 +980,13 @@ public class WindowManagerService extends IWindowManager.Stub
             updateMaximumObscuringOpacityForTouch();
             updateDisableSecureWindows();
             updateMagnifyIme();
+            updateAppAllowedRotations();
+        }
+
+        void updateAppAllowedRotations() {
+            synchronized (mGlobalLock) {
+                mAppRotationOverrides.reload(mCurrentUserId);
+            }
         }
 
         void updateMaximumObscuringOpacityForTouch() {
@@ -4040,6 +4057,7 @@ public class WindowManagerService extends IWindowManager.Stub
             // This call is crucial on user switch to ensure the Magnify IME state
             // is correctly re-evaluated and applied for the new user.
             mSettingsObserver.updateMagnifyIme();
+            mAppRotationOverrides.load(newUserId);
         }
     }
 

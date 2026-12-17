@@ -1854,7 +1854,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
     }
 
     @Nullable
-    private ActivityRecord getLastOrientationSourceApp() {
+    ActivityRecord getLastOrientationSourceApp() {
         final WindowContainer<?> orientationSrc = getLastOrientationSource();
         return orientationSrc != null ? orientationSrc.asActivityRecord() : null;
     }
@@ -1976,7 +1976,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         }
         final int currentRotation = getRotation();
         final int rotation = mDisplayRotation.rotationForOrientation(activityOrientation,
-                currentRotation);
+                currentRotation, mWmService.mAppRotationOverrides.getAngles(r));
         if (rotation == currentRotation) {
             return ROTATION_UNDEFINED;
         }
