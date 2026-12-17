@@ -60,6 +60,8 @@ constructor(
 
     val maxBlurRadiusFlow: Flow<Float> = blurConfig.maxBlurRadiusFlow
 
+    private val isHighEndGfx = ActivityManager.isHighEndGfx()
+
     private var lastAppliedBlur = 0
     private var lastTargetViewRootImpl: ViewRootImpl? = null
     private var _transactionApplier = SyncRtSurfaceTransactionApplier(null)
@@ -269,7 +271,7 @@ constructor(
 
     private fun supportsBlursOnWindowsBase(): Boolean {
         return CROSS_WINDOW_BLUR_SUPPORTED &&
-            ActivityManager.isHighEndGfx() &&
+            isHighEndGfx &&
             !SystemProperties.getBoolean("persist.sysui.disableBlur", false)
     }
 
@@ -281,7 +283,7 @@ constructor(
             it.println("maxBlurRadius: $maxBlurRadius")
             it.println("supportsBlursOnWindows: ${supportsBlursOnWindows()}")
             it.println("CROSS_WINDOW_BLUR_SUPPORTED: $CROSS_WINDOW_BLUR_SUPPORTED")
-            it.println("isHighEndGfx: ${ActivityManager.isHighEndGfx()}")
+            it.println("isHighEndGfx: $isHighEndGfx")
         }
     }
 

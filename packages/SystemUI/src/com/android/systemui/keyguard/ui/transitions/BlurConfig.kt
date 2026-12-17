@@ -18,10 +18,12 @@ package com.android.systemui.keyguard.ui.transitions
 
 import android.content.Context
 import android.content.res.Resources
+import android.database.ContentObserver
 import android.os.UserHandle
 import com.android.axion.blur.AxBlurConfig
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -67,13 +69,50 @@ class BlurConfig(
             return base * factor
         }
 
-    private fun readBlurPercent(): Float? =
-        secureSettings?.getFloatForUser(KEY_BLUR_RADIUS_PCT, DEFAULT_BLUR_RADIUS_PCT, UserHandle.USER_CURRENT)
+    private class CachedPercent(val userId: Int, val generation: Int, val percent: Float)
+
+    private val percentGeneration = AtomicInteger()
+    @Volatile private var cachedPercent: CachedPercent? = null
+
+    private val percentObserver =
+        object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                percentGeneration.incrementAndGet()
+            }
+        }
+
+    init {
+        secureSettings?.let {
+            it.registerContentObserverForUserAsync(
+                it.getUriFor(KEY_BLUR_RADIUS_PCT),
+                percentObserver,
+                UserHandle.USER_ALL,
+            ) {
+                percentGeneration.incrementAndGet()
+            }
+        }
+    }
+
+    private fun readBlurPercent(): Float? {
+        val settings = secureSettings ?: return null
+        val userId = settings.getRealUserHandle(UserHandle.USER_CURRENT)
+        val generation = percentGeneration.get()
+        cachedPercent?.let {
+            if (it.userId == userId && it.generation == generation) return it.percent
+        }
+        val percent =
+            settings.getFloatForUser(KEY_BLUR_RADIUS_PCT, DEFAULT_BLUR_RADIUS_PCT, userId)
+        cachedPercent = CachedPercent(userId, generation, percent)
+        return percent
+    }
 
     val maxBlurRadiusFlow: Flow<Float> = secureSettings?.let { settings ->
         settings.observerFlow(KEY_BLUR_RADIUS_PCT)
             .onStart { emit(Unit) }
-            .map { maxBlurRadiusPx }
+            .map {
+                percentGeneration.incrementAndGet()
+                maxBlurRadiusPx
+            }
             .distinctUntilChanged()
     } ?: emptyFlow()
 
