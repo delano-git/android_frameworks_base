@@ -38,6 +38,8 @@ import static com.android.server.wm.AppCompatUtils.asLazy;
 import static com.android.server.wm.AppCompatUtils.isChangeEnabled;
 
 import android.annotation.NonNull;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.util.proto.ProtoOutputStream;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -115,8 +117,19 @@ class AppCompatOrientationOverrides {
         // Task to ensure that Activity Embedding is excluded.
         return mActivityRecord.isVisibleRequested() && mActivityRecord.getTaskFragment() != null
                 && mActivityRecord.getTaskFragment().getWindowingMode() == WINDOWING_MODE_FULLSCREEN
-                && mActivityRecord.mAppCompatController.getOrientationOverrides()
-                    .isOverrideRespectRequestedOrientationEnabled();
+                && (mActivityRecord.mAppCompatController.getOrientationOverrides()
+                    .isOverrideRespectRequestedOrientationEnabled() || isLandscapeGame());
+    }
+
+    private boolean isLandscapeGame() {
+        final ApplicationInfo appInfo = mActivityRecord.info.applicationInfo;
+        final boolean isGame = appInfo.category == ApplicationInfo.CATEGORY_GAME
+                || (appInfo.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+        return isGame
+                && ActivityInfo.isFixedOrientationLandscape(
+                        mActivityRecord.getRequestedOrientation())
+                && mActivityRecord.mWmService.mAppRotationOverrides.getAngles(mActivityRecord)
+                        == AppRotationOverrides.FOLLOW_APP;
     }
 
     /**
