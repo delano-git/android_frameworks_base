@@ -90,7 +90,7 @@ class DesktopDisplayModeController(
             }
         }
 
-    private val desktopOnKeyboardObserver =
+    private val desktopFirstSettingsObserver =
         object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) {
                 updateDefaultDisplayWindowingMode()
@@ -101,11 +101,13 @@ class DesktopDisplayModeController(
         shellInit.addInitCallback({ shellCommandHandler.addDumpCallback(this::dump, this) }, this)
         if (DesktopExperienceFlags.FORM_FACTOR_BASED_DESKTOP_FIRST_SWITCH.isTrue) {
             inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler)
-            context.contentResolver.registerContentObserver(
-                Settings.Secure.getUriFor(DESKTOP_MODE_ON_KEYBOARD),
-                false,
-                desktopOnKeyboardObserver,
-            )
+            listOf(DESKTOP_MODE_ON_KEYBOARD, AX_PC_MODE, AX_PC_MODE_TARGET_DISPLAY).forEach {
+                context.contentResolver.registerContentObserver(
+                    Settings.Secure.getUriFor(it),
+                    false,
+                    desktopFirstSettingsObserver,
+                )
+            }
         }
     }
 
@@ -216,6 +218,10 @@ class DesktopDisplayModeController(
                 return true
             }
             if (DesktopExperienceFlags.FORM_FACTOR_BASED_DESKTOP_FIRST_SWITCH.isTrue) {
+                val desktopFirstSetting = getDesktopFirstSetting()
+                if (desktopFirstSetting == DESKTOP_FIRST_ALWAYS) {
+                    return true
+                }
                 val hasAnyTouchpadDevice = hasAnyTouchpadDevice()
                 val hasAnyPhysicalKeyboardDevice = hasAnyPhysicalKeyboardDevice()
                 logV(
@@ -227,7 +233,7 @@ class DesktopDisplayModeController(
                 if (
                     hasAnyTouchpadDevice &&
                         hasAnyPhysicalKeyboardDevice &&
-                        isDesktopModeOnKeyboardEnabled()
+                        desktopFirstSetting == DESKTOP_FIRST_ON_KEYBOARD
                 ) {
                     return true
                 }
@@ -273,8 +279,8 @@ class DesktopDisplayModeController(
     private fun hasExternalDisplay() =
         rootTaskDisplayAreaOrganizer.getDisplayIds().any { it != DEFAULT_DISPLAY }
 
-    private fun isDesktopModeOnKeyboardEnabled() =
-        Settings.Secure.getInt(context.contentResolver, DESKTOP_MODE_ON_KEYBOARD, 0) != 0
+    private fun getDesktopFirstSetting() =
+        Settings.Secure.getInt(context.contentResolver, DESKTOP_MODE_ON_KEYBOARD, 0)
 
     private fun hasAnyTouchpadDevice() =
         inputManager.inputDeviceIds.any { deviceId ->
@@ -332,7 +338,7 @@ class DesktopDisplayModeController(
         if (DesktopExperienceFlags.FORM_FACTOR_BASED_DESKTOP_FIRST_SWITCH.isTrue) {
             pw.println("hasAnyTouchpadDevice=" + hasAnyTouchpadDevice())
             pw.println("hasAnyPhysicalKeyboardDevice=" + hasAnyPhysicalKeyboardDevice())
-            pw.println("isDesktopModeOnKeyboardEnabled=" + isDesktopModeOnKeyboardEnabled())
+            pw.println("desktopFirstSetting=" + getDesktopFirstSetting())
         }
 
         pw.println("Current Desktop Display Modes:")
@@ -347,5 +353,9 @@ class DesktopDisplayModeController(
         private const val TAG = "DesktopDisplayModeController"
 
         private const val DESKTOP_MODE_ON_KEYBOARD = "desktop_mode_on_keyboard"
+        private const val AX_PC_MODE = "ax_pc_mode"
+        private const val AX_PC_MODE_TARGET_DISPLAY = "ax_pc_mode_target_display_id"
+        private const val DESKTOP_FIRST_ON_KEYBOARD = 1
+        private const val DESKTOP_FIRST_ALWAYS = 2
     }
 }
