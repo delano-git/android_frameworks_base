@@ -1,5 +1,6 @@
 package com.android.systemui.axdynamicbar.ui
 
+import android.content.Context
 import com.android.systemui.animation.Expandable
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarInteractor
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -16,6 +17,7 @@ import com.android.systemui.qs.ax.ui.viewmodel.AxMediaViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.math.roundToInt
+import lineageos.providers.LineageSettings
 
 data class AxDynamicBarChipState(
     val event: IslandEvent,
@@ -38,10 +41,17 @@ data class AxDynamicBarChipState(
 data class KeyguardBatteryInfo(
     val level: Int,
     val isCharging: Boolean,
+    val isChargingLimited: Boolean,
     val isPowerSave: Boolean,
     val isWireless: Boolean,
     val timeRemaining: String?,
 )
+
+private enum class ChargingState {
+    NONE,
+    CHARGING,
+    LIMITED,
+}
 
 data class AxDynamicBarChipBounds(
     val left: Int,
@@ -64,6 +74,7 @@ data class AxDynamicBarChipBounds(
 class AxDynamicBarChipViewModel
 @Inject
 constructor(
+    @Application private val context: Context,
     @Application private val applicationScope: CoroutineScope,
     val interactor: AxDynamicBarInteractor,
     batteryInteractor: BatteryInteractor,
@@ -117,16 +128,33 @@ constructor(
     val keyguardBatteryChipMode: StateFlow<Int> = interactor.settings.keyguardBatteryChipMode
     val isKeyguardHideMediaPlayer: StateFlow<Boolean> = interactor.settings.isKeyguardHideMediaPlayer
 
+    private val chargingState: Flow<ChargingState> =
+        combine(
+            batteryInteractor.isCharging,
+            batteryInteractor.isActivelyCharging,
+            batteryInteractor.isBatteryDefenderEnabled,
+        ) { pluggedIn, charging, defender ->
+            when {
+                !pluggedIn -> ChargingState.NONE
+                defender -> ChargingState.LIMITED
+                charging -> ChargingState.CHARGING
+                isChargingControlEnabled() -> ChargingState.LIMITED
+                else -> ChargingState.NONE
+            }
+        }
+            .distinctUntilChanged()
+
     val keyguardBatteryInfo: StateFlow<KeyguardBatteryInfo> =
         combine(
             batteryInteractor.level,
-            batteryInteractor.isCharging,
+            chargingState,
             batteryInteractor.powerSave,
             batteryInteractor.batteryTimeRemainingEstimate,
         ) { level, charging, powerSave, timeRemaining ->
             KeyguardBatteryInfo(
                 level = level ?: 0,
-                isCharging = charging,
+                isCharging = charging == ChargingState.CHARGING,
+                isChargingLimited = charging == ChargingState.LIMITED,
                 isPowerSave = powerSave,
                 isWireless = batteryController.isPluggedInWireless,
                 timeRemaining = timeRemaining,
@@ -134,7 +162,7 @@ constructor(
         }.stateIn(
             applicationScope,
             SharingStarted.Lazily,
-            KeyguardBatteryInfo(0, false, false, false, null),
+            KeyguardBatteryInfo(0, false, false, false, false, null),
         )
 
     // Re-compute charging string only when battery state changes. Polling this while idle is costly
@@ -159,6 +187,13 @@ constructor(
 
     private val _keyguardCarrierText = MutableStateFlow("")
     val keyguardCarrierText: StateFlow<String> = _keyguardCarrierText.asStateFlow()
+
+    private fun isChargingControlEnabled(): Boolean =
+        LineageSettings.System.getInt(
+            context.contentResolver,
+            LineageSettings.System.CHARGING_CONTROL_ENABLED,
+            0,
+        ) != 0
 
     fun updateKeyguardCarrierText(text: String) {
         _keyguardCarrierText.value = text

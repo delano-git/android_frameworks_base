@@ -249,17 +249,28 @@ constructor(
             applicationScope.launch(backgroundDispatcher) {
                 combine(
                         batteryInteractor.isCharging,
+                        batteryInteractor.isActivelyCharging,
                         batteryInteractor.level,
                         batteryInteractor.powerSave,
                         batteryInteractor.batteryTimeRemainingEstimate,
-                    ) { isCharging: Boolean, level: Int?, isPowerSave: Boolean, timeEst: String? ->
-                        ChargingSnapshot(isCharging, level, isPowerSave, timeEst)
+                    ) {
+                        isPluggedIn: Boolean,
+                        isCharging: Boolean,
+                        level: Int?,
+                        isPowerSave: Boolean,
+                        timeEst: String? ->
+                        ChargingSnapshot(isPluggedIn, isCharging, level, isPowerSave, timeEst)
                     }
                     .distinctUntilChanged()
                     .collect { snap ->
-                        val wasChargingBefore = wasCharging
-                        wasCharging = snap.isCharging
-                        if (snap.isCharging && !wasChargingBefore && snap.level != null) {
+                        if (!snap.isPluggedIn) {
+                            wasCharging = false
+                            chargingDismissed = false
+                            _chargingEvent.value = null
+                        } else if (!snap.isCharging) {
+                            _chargingEvent.value = null
+                        } else if (!wasCharging && snap.level != null) {
+                            wasCharging = true
                             chargingDismissed = false
                             val event =
                                 IslandEvent.Charging(
@@ -270,16 +281,13 @@ constructor(
                                 )
                             _chargingEvent.value = event
                             onChargingStarted?.invoke(event)
-                        } else if (snap.isCharging && wasChargingBefore && !chargingDismissed) {
+                        } else if (wasCharging && !chargingDismissed) {
                             _chargingEvent.value =
                                 _chargingEvent.value?.copy(
                                     level = snap.level ?: _chargingEvent.value?.level ?: 0,
                                     isPowerSave = snap.isPowerSave,
                                     timeRemaining = snap.timeEst,
                                 )
-                        } else if (!snap.isCharging && wasChargingBefore) {
-                            chargingDismissed = false
-                            _chargingEvent.value = null
                         }
                     }
             }
@@ -505,6 +513,7 @@ constructor(
     }
 
     private data class ChargingSnapshot(
+        val isPluggedIn: Boolean,
         val isCharging: Boolean,
         val level: Int?,
         val isPowerSave: Boolean,
