@@ -515,14 +515,16 @@ public class PhoneStatusBarPolicy
     }
 
     private final void updateBluetooth() {
-        int iconId = R.drawable.stat_sys_data_bluetooth_connected;
+        int iconId = R.drawable.stat_sys_data_bluetooth;
         String contentDescription =
                 mResources.getString(R.string.accessibility_quick_settings_bluetooth_on);
         boolean bluetoothVisible = false;
         if (mBluetooth != null) {
+            bluetoothVisible = mBluetooth.isBluetoothEnabled();
             if (mBluetooth.isBluetoothConnected()
                     && (mBluetooth.isBluetoothAudioActive()
                     || !mBluetooth.isBluetoothAudioProfileOnly())) {
+                iconId = R.drawable.stat_sys_data_bluetooth_connected;
                 if (isBluetoothBatteryEnabled()) {
                     int batteryLevel = mBluetooth.getBatteryLevel();
                     if (batteryLevel == 100) {
@@ -549,7 +551,6 @@ public class PhoneStatusBarPolicy
                 }
                 contentDescription = mResources.getString(
                         R.string.accessibility_bluetooth_connected);
-                bluetoothVisible = mBluetooth.isBluetoothEnabled();
             }
         }
 
