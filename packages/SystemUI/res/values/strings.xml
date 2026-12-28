@@ -4616,6 +4616,7 @@
     <string name="ax_dynamic_bar_vibrate">Vibrate</string>
     <string name="ax_dynamic_bar_ring">Ring</string>
     <string name="ax_dynamic_bar_charging">Charging</string>
+    <string name="ax_dynamic_bar_charging_limited">Charging limited</string>
     <string name="ax_dynamic_bar_wireless">Wireless</string>
     <string name="ax_dynamic_bar_saver">Saver</string>
     <string name="ax_dynamic_bar_music">Music</string>

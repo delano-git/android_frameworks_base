@@ -64,6 +64,11 @@ class BatteryInteractor @Inject constructor(
             !incompatible && pluggedIn
         }
 
+    val isActivelyCharging =
+        combine(repo.isActivelyCharging, repo.isIncompatibleCharging) { charging, incompatible ->
+            !incompatible && charging
+        }
+
     /**
      * The critical level (see [CRITICAL_LEVEL]) defines the level below which we might want to
      * display an error UI. E.g., show the battery as red.

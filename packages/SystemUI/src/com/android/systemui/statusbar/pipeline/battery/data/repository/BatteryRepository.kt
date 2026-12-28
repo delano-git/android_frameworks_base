@@ -63,6 +63,8 @@ interface BatteryRepository {
      */
     val isPluggedIn: Flow<Boolean>
 
+    val isActivelyCharging: Flow<Boolean>
+
     /** Is power saver enabled */
     val isPowerSaveEnabled: Flow<Boolean>
 
@@ -160,7 +162,13 @@ constructor(
                             pluggedIn: Boolean,
                             charging: Boolean,
                         ) {
-                            trySend { prev -> prev.copy(level = level, isPluggedIn = pluggedIn) }
+                            trySend { prev ->
+                                prev.copy(
+                                    level = level,
+                                    isPluggedIn = pluggedIn,
+                                    isActivelyCharging = pluggedIn && charging,
+                                )
+                            }
                         }
 
                         override fun onPowerSaveChanged(isPowerSave: Boolean) {
@@ -215,6 +223,21 @@ constructor(
                 initialValue = batteryState.value.isPluggedIn,
             )
             .stateIn(scope, SharingStarted.WhileSubscribed(), batteryState.value.isPluggedIn)
+
+    override val isActivelyCharging =
+        batteryState
+            .map { it.isActivelyCharging }
+            .distinctUntilChanged()
+            .logDiffsForTable(
+                tableLogBuffer = tableLog,
+                columnName = COL_ACTIVELY_CHARGING,
+                initialValue = batteryState.value.isActivelyCharging,
+            )
+            .stateIn(
+                scope,
+                SharingStarted.WhileSubscribed(),
+                batteryState.value.isActivelyCharging,
+            )
 
     override val isPowerSaveEnabled =
         batteryState
@@ -428,6 +451,7 @@ constructor(
 
     companion object {
         private const val COL_PLUGGED_IN = "pluggedIn"
+        private const val COL_ACTIVELY_CHARGING = "activelyCharging"
         private const val COL_POWER_SAVE = "powerSave"
         private const val COL_EXTREME_POWER_SAVE = "extremePowerSave"
         private const val COL_DEFEND = "defend"
@@ -443,6 +467,7 @@ constructor(
 private data class BatteryCallbackState(
     val level: Int? = null,
     val isPluggedIn: Boolean = false,
+    val isActivelyCharging: Boolean = false,
     val isPowerSaveEnabled: Boolean = false,
     val isExtremePowerSaveEnabled: Boolean = false,
     val isBatteryDefenderEnabled: Boolean = false,

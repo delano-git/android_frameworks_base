@@ -581,7 +581,7 @@ private fun KeyguardBatteryChip(
 ) {
     if (keyguardBatteryChipMode <= 0) return
 
-    if (keyguardBatteryChipMode == 1 && !info.isCharging) return
+    if (keyguardBatteryChipMode == 1 && !info.isCharging && !info.isChargingLimited) return
 
     val accent = when {
         info.isCharging -> BatteryChargingColor
@@ -659,6 +659,8 @@ private fun KeyguardBatteryChip(
             val secondaryLabel = when {
                 info.isCharging && info.isWireless -> stringResource(R.string.ax_dynamic_bar_wireless)
                 info.isCharging -> stringResource(R.string.ax_dynamic_bar_charging)
+                info.isChargingLimited ->
+                    stringResource(R.string.ax_dynamic_bar_charging_limited)
                 info.isPowerSave -> stringResource(R.string.ax_dynamic_bar_saver)
                 else -> null
             }
@@ -678,7 +680,7 @@ private fun KeyguardBatteryChip(
             }
 
             val timeRemaining = info.timeRemaining
-            if (timeRemaining != null) {
+            if (timeRemaining != null && !info.isChargingLimited) {
                 Text(
                     " · ",
                     style = MaterialTheme.typography.labelSmall,
