@@ -80,6 +80,7 @@ import com.android.wm.shell.windowdecor.common.DrawableInsets
 import com.android.wm.shell.windowdecor.common.WindowDecorTaskResourceLoader
 import com.android.wm.shell.windowdecor.common.calculateMenuPosition
 import com.android.wm.shell.windowdecor.common.createBackgroundDrawable
+import com.android.wm.shell.windowdecor.extension.isFloatingFreeform
 import com.android.wm.shell.windowdecor.extension.isFullscreen
 import com.android.wm.shell.windowdecor.extension.isMultiWindow
 import com.android.wm.shell.windowdecor.extension.isPinned
@@ -943,8 +944,9 @@ private constructor(
             floatingBtn.imageTintList = style.windowingButtonColor
             desktopBtn.isGone = !shouldShowDesktopModeButton
             desktopBtnSpace.isGone = !shouldShowDesktopModeButton
-            desktopBtn.isSelected = taskInfo.isFreeform
-            desktopBtn.isEnabled = !taskInfo.isFreeform
+            val isInDesktop = taskInfo.isFreeform && !taskInfo.isFloatingFreeform
+            desktopBtn.isSelected = isInDesktop
+            desktopBtn.isEnabled = !isInDesktop
             desktopBtn.imageTintList = style.windowingButtonColor
 
             fullscreenBtn.apply {

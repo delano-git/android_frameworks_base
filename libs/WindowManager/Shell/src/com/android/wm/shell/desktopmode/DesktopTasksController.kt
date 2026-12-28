@@ -187,6 +187,7 @@ import com.android.wm.shell.windowdecor.DragPositioningCallbackUtility
 import com.android.wm.shell.windowdecor.MoveToDesktopAnimator
 import com.android.wm.shell.windowdecor.OnTaskRepositionAnimationListener
 import com.android.wm.shell.windowdecor.OnTaskResizeAnimationListener
+import com.android.wm.shell.windowdecor.extension.isFloatingFreeform
 import com.android.wm.shell.windowdecor.extension.isFullscreen
 import com.android.wm.shell.windowdecor.extension.isMultiWindow
 import com.android.wm.shell.windowdecor.extension.requestingImmersive
@@ -1082,30 +1083,36 @@ class DesktopTasksController(
         val newStableBounds = Rect().also { newDisplayLayout.getStableBounds(it) }
         val previousBounds = rotationBoundsByDisplayId[displayId].orEmpty()
         val updatedBounds = mutableMapOf<Int, Map<Int, Rect>>()
+        val tasks =
+            shellTaskOrganizer
+                .getRunningTasks(displayId)
+                .filter { it.isFloatingFreeform }
+                .associateByTo(mutableMapOf()) { it.taskId }
         userRepositories.forAllRepositories { userRepo ->
             for (deskId in userRepo.getDeskIds(displayId).toList()) {
                 for (taskId in userRepo.getActiveTaskIdsInDesk(deskId)) {
                     val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: continue
-                    if (!task.isFreeform) continue
-                    val bounds = Rect(task.configuration.windowConfiguration.bounds)
-                    val previous = previousBounds[taskId]?.takeIf { it[fromRotation % 2] == bounds }
-                    val rotatedBounds =
-                        previous?.get(toRotation % 2)
-                            ?: if (isTaskMaximized(task, oldDisplayLayout)) {
-                                calculateMaximizeBounds(newDisplayLayout, task)
-                            } else {
-                                calculateRotatedBounds(
-                                    bounds,
-                                    oldStableBounds,
-                                    newStableBounds,
-                                    task.isResizeable,
-                                )
-                            }
-                    updatedBounds[taskId] =
-                        mapOf(fromRotation % 2 to bounds, toRotation % 2 to rotatedBounds)
-                    wct.setBounds(task.token, rotatedBounds)
+                    if (task.isFreeform) tasks[taskId] = task
                 }
             }
+        }
+        for ((taskId, task) in tasks) {
+            val bounds = Rect(task.configuration.windowConfiguration.bounds)
+            val previous = previousBounds[taskId]?.takeIf { it[fromRotation % 2] == bounds }
+            val rotatedBounds =
+                previous?.get(toRotation % 2)
+                    ?: if (isTaskMaximized(task, oldDisplayLayout)) {
+                        calculateMaximizeBounds(newDisplayLayout, task)
+                    } else {
+                        calculateRotatedBounds(
+                            bounds,
+                            oldStableBounds,
+                            newStableBounds,
+                            task.isResizeable,
+                        )
+                    }
+            updatedBounds[taskId] = mapOf(fromRotation % 2 to bounds, toRotation % 2 to rotatedBounds)
+            wct.setBounds(task.token, rotatedBounds)
         }
         rotationBoundsByDisplayId[displayId] = updatedBounds
     }
@@ -1820,6 +1827,16 @@ class DesktopTasksController(
     fun minimizeTask(taskInfo: RunningTaskInfo, minimizeReason: MinimizeReason) {
         val wct = WindowContainerTransaction()
         val taskId = taskInfo.taskId
+        if (taskInfo.isFloatingFreeform) {
+            wct.setAlwaysOnTop(taskInfo.token, false)
+            wct.reorder(taskInfo.token, /* onTop= */ false)
+            freeformTaskTransitionStarter.startMinimizedModeTransition(
+                wct,
+                taskId,
+                /* isLastTask= */ false,
+            )
+            return
+        }
         val displayId = taskInfo.displayId
         val userId = taskInfo.userId
         val repository = userRepositories.getProfile(userId)
@@ -3052,7 +3069,7 @@ class DesktopTasksController(
             deskId,
         )
 
-        if (DesktopExperienceFlags.ENABLE_TILE_RESIZING.isTrue()) {
+        if (DesktopExperienceFlags.ENABLE_TILE_RESIZING.isTrue() && !taskInfo.isFloatingFreeform) {
             val isTiled = snapEventHandler.snapToHalfScreen(taskInfo, currentDragBounds, position)
             if (isTiled) {
                 taskbarDesktopTaskListener?.onTaskbarCornerRoundingUpdate(true)
@@ -3787,8 +3804,17 @@ class DesktopTasksController(
         val repository = userRepositories.getProfile(triggerTask.userId)
         return (triggerTask.windowingMode == WINDOWING_MODE_FREEFORM &&
             TransitionUtil.isOpeningType(request.type) &&
-            repository.isActiveTask(triggerTask.taskId))
+            (repository.isActiveTask(triggerTask.taskId) ||
+                isMinimizedFloatingTask(triggerTask)))
     }
+
+    private fun isMinimizedFloatingTask(task: RunningTaskInfo): Boolean =
+        shellTaskOrganizer.getRunningTaskInfo(task.taskId) != null &&
+            task.isFreeform &&
+            !task.isFloatingFreeform &&
+            task.parentTaskId == INVALID_TASK_ID &&
+            !userRepositories.getProfile(task.userId).isActiveTask(task.taskId) &&
+            !rootTaskDisplayAreaOrganizer.isDisplayDesktopFirst(task.displayId)
 
     /** Returns whether a fullscreen task is being relaunched on the same display or not. */
     private fun isFullscreenRelaunch(
@@ -3954,6 +3980,9 @@ class DesktopTasksController(
             else DEFAULT_DISPLAY
         return ActivityOptions.makeBasic().apply {
             launchWindowingMode = newTaskWindowingMode
+            if (callingTask.isFloatingFreeform) {
+                setTaskAlwaysOnTop(true)
+            }
             pendingIntentBackgroundActivityStartMode =
                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
             launchBounds = bounds
@@ -4104,6 +4133,17 @@ class DesktopTasksController(
             // It will be launched in fullscreen windowing mode (Details: b/160925539)
             logV("skip keyguard is locked")
             return null
+        }
+        if (!isAnyDeskActive(task.displayId, task.userId)) {
+            if (task.isFloatingFreeform) {
+                logV("skip floating task")
+                return null
+            }
+            if (isMinimizedFloatingTask(task)) {
+                return WindowContainerTransaction().also { wct ->
+                    addMoveToFullscreenChanges(wct, task, willExitDesktop = false)
+                }
+            }
         }
         return handleFreeformTaskPlacement(
             task = task,

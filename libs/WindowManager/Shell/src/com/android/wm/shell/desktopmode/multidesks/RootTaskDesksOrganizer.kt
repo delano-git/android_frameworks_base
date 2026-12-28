@@ -49,6 +49,7 @@ import com.android.wm.shell.freeform.TaskChangeListener
 import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE
 import com.android.wm.shell.sysui.ShellCommandHandler
 import com.android.wm.shell.sysui.ShellInit
+import com.android.wm.shell.windowdecor.extension.isFloatingFreeform
 import java.io.PrintWriter
 import java.util.Optional
 
@@ -329,6 +330,9 @@ class RootTaskDesksOrganizer(
                 // It's ok to move a task directly into the minimization root.
                 enforceTaskInDesk = false,
             )
+        }
+        if (task.isFloatingFreeform) {
+            wct.setAlwaysOnTop(task.token, false)
         }
     }
 

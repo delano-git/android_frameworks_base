@@ -41,6 +41,9 @@ val TaskInfo.isLightCaptionBarAppearance: Boolean
 val TaskInfo.isFullscreen: Boolean
     get() = windowingMode == WINDOWING_MODE_FULLSCREEN
 
+val TaskInfo.isFloatingFreeform: Boolean
+    get() = isFreeform && configuration.windowConfiguration.isAlwaysOnTop
+
 /** Whether the task is in pinned windowing mode. */
 val TaskInfo.isPinned: Boolean
     get() = windowingMode == WINDOWING_MODE_PINNED

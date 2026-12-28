@@ -30,6 +30,7 @@ import com.android.wm.shell.freeform.TaskChangeListener
 import com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE
 import com.android.wm.shell.shared.desktopmode.DesktopState
 import com.android.wm.shell.sysui.ShellController
+import com.android.wm.shell.windowdecor.extension.isFloatingFreeform
 
 /** Manages tasks handling specific to Android Desktop Mode. */
 class DesktopTaskChangeListener(
@@ -42,7 +43,7 @@ class DesktopTaskChangeListener(
     override fun onTaskOpening(taskInfo: RunningTaskInfo) {
         val desktopRepository: DesktopRepository =
             desktopUserRepositories.getProfile(taskInfo.userId)
-        val isFreeformTask = taskInfo.isFreeform
+        val isFreeformTask = taskInfo.isFreeform && !taskInfo.isFloatingFreeform
         val isActiveTask = desktopRepository.isActiveTask(taskInfo.taskId)
         logD(
             "onTaskOpening for taskId=%d, displayId=%d userId=%s currentUserId=%d " +
@@ -93,7 +94,7 @@ class DesktopTaskChangeListener(
     override fun onTaskChanging(taskInfo: RunningTaskInfo) {
         val desktopRepository: DesktopRepository =
             desktopUserRepositories.getProfile(taskInfo.userId)
-        val isFreeformTask = taskInfo.isFreeform
+        val isFreeformTask = taskInfo.isFreeform && !taskInfo.isFloatingFreeform
         val isActiveTask = desktopRepository.isActiveTask(taskInfo.taskId)
         if (
             !desktopState.isDesktopModeSupportedOnDisplay(taskInfo.displayId) &&
@@ -217,7 +218,7 @@ class DesktopTaskChangeListener(
         }
         val desktopRepository: DesktopRepository =
             desktopUserRepositories.getProfile(taskInfo.userId)
-        val isFreeformTask = taskInfo.isFreeform
+        val isFreeformTask = taskInfo.isFreeform && !taskInfo.isFloatingFreeform
         val isActiveTask = desktopRepository.isActiveTask(taskInfo.taskId)
         logD(
             "onTaskMovingToFront for taskId=%d, displayId=%d userId=%s currentUserId=%d " +
