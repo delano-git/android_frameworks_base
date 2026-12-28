@@ -22,12 +22,17 @@ import android.app.IActivityTaskManager;
 import android.app.IFreeformDisplayCallback;
 import android.app.IFreeformOverlayManager;
 import android.app.WindowConfiguration;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.hardware.display.DisplayManagerInternal;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.os.ServiceManager;
 import android.os.UserHandle;
 import android.util.Slog;
 import android.view.Display;
@@ -59,6 +64,12 @@ public class FreeformOverlayManagerService extends SystemService {
         private static final String ACTION_LAUNCH_DESKTOP_FREEFORM = "com.android.edge.bar.ACTION_LAUNCH_DESKTOP_FREEFORM";
         private static final String EXTRA_PACKAGE_NAME = "package_name";
         private static final String EXTRA_ACTIVITY_NAME = "activity_name";
+        private static final float FREEFORM_SHORT_SCALE = 0.5f;
+        private static final float FREEFORM_LONG_SCALE = 0.8f;
+        private static final int FREEFORM_CASCADE_DP = 32;
+        private static final int FREEFORM_CASCADE_COUNT = 5;
+
+        private int mNextCascade = FREEFORM_CASCADE_COUNT / 2;
         
         @Override
         public void launchInFreeform(String packageName) {
@@ -77,16 +88,76 @@ public class FreeformOverlayManagerService extends SystemService {
         public void launchInFreeformActivity(String packageName, String activityName) {
             final long token = Binder.clearCallingIdentity();
             try {
-                Intent intent = new Intent(ACTION_LAUNCH_FREEFORM);
-                intent.setClassName(EDGE_SERVICE_PACKAGE, EDGE_SERVICE_CLASS);
-                intent.putExtra(EXTRA_PACKAGE_NAME, packageName);
-                if (activityName != null) {
-                    intent.putExtra(EXTRA_ACTIVITY_NAME, activityName);
+                final UserHandle user = UserHandle.of(ActivityManager.getCurrentUser());
+                final Intent intent = getFreeformIntent(packageName, activityName, user);
+                if (intent == null) {
+                    Slog.w(TAG, "No launchable activity for " + packageName);
+                    return;
                 }
-                getContext().startServiceAsUser(intent, UserHandle.CURRENT);
+                final ActivityOptions options = ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+                options.setLaunchWindowingMode(WindowConfiguration.WINDOWING_MODE_FREEFORM);
+                options.setLaunchBounds(getFreeformBounds());
+                options.setTaskAlwaysOnTop(true);
+                options.setReparentLeafTaskToTda(true);
+                getContext().startActivityAsUser(intent, options.toBundle(), user);
+            } catch (ActivityNotFoundException | SecurityException e) {
+                Slog.e(TAG, "Failed to launch " + packageName + " in freeform", e);
             } finally {
                 Binder.restoreCallingIdentity(token);
             }
+        }
+
+        private Intent getFreeformIntent(String packageName, String activityName,
+                UserHandle user) {
+            final PackageManager pm =
+                    getContext().createContextAsUser(user, 0).getPackageManager();
+            Intent intent = null;
+            if (activityName != null) {
+                final Intent activityIntent = new Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setClassName(packageName, activityName);
+                final ActivityInfo info = activityIntent.resolveActivityInfo(pm, 0);
+                if (info != null && info.exported) {
+                    intent = activityIntent;
+                }
+            }
+            if (intent == null) {
+                intent = pm.getLaunchIntentForPackage(packageName);
+            }
+            if (intent != null) {
+                intent.setPackage(null);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            }
+            return intent;
+        }
+
+        private Rect getFreeformBounds() {
+            final WindowManagerService wms =
+                    (WindowManagerService) ServiceManager.getService(Context.WINDOW_SERVICE);
+            final Rect area = new Rect();
+            final float density;
+            synchronized (wms.mGlobalLock) {
+                final DisplayContent display = wms.getDefaultDisplayContentLocked();
+                display.getStableRect(area);
+                density = display.getDisplayMetrics().density;
+            }
+            final boolean landscape = area.width() > area.height();
+            final int width = (int) (area.width() * (landscape
+                    ? FREEFORM_SHORT_SCALE : FREEFORM_LONG_SCALE));
+            final int height = (int) (area.height() * (landscape
+                    ? FREEFORM_LONG_SCALE : FREEFORM_SHORT_SCALE));
+            final int step = (int) (FREEFORM_CASCADE_DP * density);
+            final int offset = (mNextCascade - FREEFORM_CASCADE_COUNT / 2) * step;
+            mNextCascade = (mNextCascade + 1) % FREEFORM_CASCADE_COUNT;
+            final int left = area.left + (area.width() - width) / 2 + offset;
+            final int top = area.top + (area.height() - height) / 2 + offset;
+            final Rect bounds = new Rect(left, top, left + width, top + height);
+            bounds.offset(
+                    Math.max(area.left - bounds.left, 0) - Math.max(bounds.right - area.right, 0),
+                    Math.max(area.top - bounds.top, 0) - Math.max(bounds.bottom - area.bottom, 0));
+            return bounds;
         }
 
         @Override

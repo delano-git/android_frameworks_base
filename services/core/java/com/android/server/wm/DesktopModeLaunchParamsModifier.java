@@ -123,7 +123,9 @@ class DesktopModeLaunchParamsModifier implements LaunchParamsModifier {
 
         boolean hasLaunchWindowingMode = false;
         final boolean inDesktopMode = suggestedDisplayArea.inFreeformWindowingMode()
-                || suggestedDisplayArea.getTopMostVisibleFreeformActivity() != null;
+                || suggestedDisplayArea.getActivity(r -> r.isVisible()
+                        && r.inFreeformWindowingMode()
+                        && !r.getRootTask().isAlwaysOnTop()) != null;
         if (ENABLE_FREEFORM_DISPLAY_LAUNCH_PARAMS.isTrue() && task == null
                 && (isRequestingFreeformWindowMode(null, options, currentParams)
                 || inDesktopMode)) {
@@ -376,7 +378,8 @@ class DesktopModeLaunchParamsModifier implements LaunchParamsModifier {
         //  if there are not visible freeform tasks but a freeform activity is now launching, it
         //  will force the device into desktop mode.
         final Task visibleFreeformTask = task.getDisplayContent().getTask(
-                t -> t.inFreeformWindowingMode() && t.isVisibleRequested());
+                t -> t.inFreeformWindowingMode() && t.isVisibleRequested()
+                        && !t.getRootTask().isAlwaysOnTop());
         return visibleFreeformTask != null;
     }
 

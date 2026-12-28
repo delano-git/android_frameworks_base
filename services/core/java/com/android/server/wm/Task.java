@@ -4804,6 +4804,10 @@ class Task extends TaskFragment {
             return;
         }
 
+        if (currentMode == WINDOWING_MODE_FREEFORM && super.isAlwaysOnTop()) {
+            super.setAlwaysOnTop(false);
+        }
+
         // Reset multi-window restore windowing mode.
         mMultiWindowRestoreWindowingMode = INVALID_WINDOWING_MODE;
 
@@ -6055,6 +6059,9 @@ class Task extends TaskFragment {
             transition.mReadyTracker.add(movedToBack);
         }
         try {
+            if (task.isRootTask() && task.inFreeformWindowingMode() && task.isAlwaysOnTop()) {
+                task.setAlwaysOnTop(false);
+            }
             moveToBack("moveTaskToBackInner", task);
 
             if (inPinnedWindowingMode()) {

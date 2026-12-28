@@ -31,6 +31,7 @@ import static android.app.ActivityManager.isStartResultSuccessful;
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
 import static android.app.PendingIntent.FLAG_CANCEL_CURRENT;
 import static android.app.PendingIntent.FLAG_ONE_SHOT;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
 import static android.app.WindowConfiguration.WINDOWING_MODE_PINNED;
 import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
 import static android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK;
@@ -1865,7 +1866,10 @@ class ActivityStarter {
                 nonCreateByOrganizerRootTask = parentTask;
                 parentTask = nonCreateByOrganizerRootTask.getParent().asTask();
             }
-            nonCreateByOrganizerRootTask.setAlwaysOnTop(true);
+            if (options.getLaunchWindowingMode() != WINDOWING_MODE_FREEFORM
+                    || nonCreateByOrganizerRootTask.inFreeformWindowingMode()) {
+                nonCreateByOrganizerRootTask.setAlwaysOnTop(true);
+            }
         }
 
         if (com.android.wm.shell.Flags.enableCreateAnyBubble()) {
