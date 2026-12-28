@@ -1288,7 +1288,7 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
         final DisplayLayout displayLayout =
                 mDisplayController.getDisplayLayout(context.getDisplayId());
         return displayLayout != null
-                ? displayLayout.stableInsets()
+                ? new Rect(displayLayout.stableInsets())
                 : context.getSystemService(WindowManager.class)
                         .getMaximumWindowMetrics()
                         .getWindowInsets()
