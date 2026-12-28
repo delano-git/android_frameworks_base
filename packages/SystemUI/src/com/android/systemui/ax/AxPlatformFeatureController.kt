@@ -22,7 +22,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.SensorPrivacyManager
 import android.hardware.display.ColorDisplayManager
@@ -120,8 +119,6 @@ class AxPlatformFeatureController @Inject constructor(
         context.getSystemService(ColorDisplayManager::class.java)
     private val tetheringManager: TetheringManager? =
         context.getSystemService(TetheringManager::class.java)
-    private val hasTelephonyData =
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_DATA)
     private val screenshotHelper = ScreenshotHelper(context)
     private val screenshotHandler = Handler(Looper.getMainLooper())
 
@@ -142,7 +139,6 @@ class AxPlatformFeatureController @Inject constructor(
             ),
             FeatureHandler(
                 AxPlatformFeature.MOBILE_DATA,
-                isSupported = { hasTelephonyData },
                 toggle = { networkController.mobileDataController?.let { it.isMobileDataEnabled = !it.isMobileDataEnabled } },
                 setEnabled = { enabled -> networkController.mobileDataController?.let { it.isMobileDataEnabled = enabled } },
             ),
@@ -216,7 +212,6 @@ class AxPlatformFeatureController @Inject constructor(
             ),
             FeatureHandler(
                 AxPlatformFeature.DATA_SAVER,
-                isSupported = { hasTelephonyData },
                 toggle = { dataSaverController.setDataSaverEnabled(!dataSaverController.isDataSaverEnabled) },
                 setEnabled = dataSaverController::setDataSaverEnabled,
             ),
