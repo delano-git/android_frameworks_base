@@ -273,6 +273,7 @@ class DesktopTasksController(
 
     private val desktopMode: DesktopModeImpl
     private var visualIndicator: DesktopModeVisualIndicator? = null
+    private val rotationBoundsByDisplayId = mutableMapOf<Int, Map<Int, Map<Int, Rect>>>()
     private val desktopModeShellCommandHandler: DesktopModeShellCommandHandler =
         DesktopModeShellCommandHandler(this, focusTransitionObserver)
     private val latencyTracker: LatencyTracker
@@ -1062,6 +1063,51 @@ class DesktopTasksController(
             }
         }
         transitions.startTransition(TRANSIT_CHANGE, wct, null)
+    }
+
+    fun onDisplayRotating(
+        displayId: Int,
+        fromRotation: Int,
+        toRotation: Int,
+        wct: WindowContainerTransaction,
+    ) {
+        if (fromRotation < 0 || toRotation < 0 || fromRotation % 2 == toRotation % 2) return
+        val newDisplayLayout = displayController.getDisplayLayout(displayId) ?: return
+        val displayContext = displayController.getDisplayContext(displayId) ?: return
+        val oldDisplayLayout =
+            DisplayLayout(newDisplayLayout).apply {
+                rotateTo(displayContext.resources, fromRotation)
+            }
+        val oldStableBounds = Rect().also { oldDisplayLayout.getStableBounds(it) }
+        val newStableBounds = Rect().also { newDisplayLayout.getStableBounds(it) }
+        val previousBounds = rotationBoundsByDisplayId[displayId].orEmpty()
+        val updatedBounds = mutableMapOf<Int, Map<Int, Rect>>()
+        userRepositories.forAllRepositories { userRepo ->
+            for (deskId in userRepo.getDeskIds(displayId).toList()) {
+                for (taskId in userRepo.getActiveTaskIdsInDesk(deskId)) {
+                    val task = shellTaskOrganizer.getRunningTaskInfo(taskId) ?: continue
+                    if (!task.isFreeform) continue
+                    val bounds = Rect(task.configuration.windowConfiguration.bounds)
+                    val previous = previousBounds[taskId]?.takeIf { it[fromRotation % 2] == bounds }
+                    val rotatedBounds =
+                        previous?.get(toRotation % 2)
+                            ?: if (isTaskMaximized(task, oldDisplayLayout)) {
+                                calculateMaximizeBounds(newDisplayLayout, task)
+                            } else {
+                                calculateRotatedBounds(
+                                    bounds,
+                                    oldStableBounds,
+                                    newStableBounds,
+                                    task.isResizeable,
+                                )
+                            }
+                    updatedBounds[taskId] =
+                        mapOf(fromRotation % 2 to bounds, toRotation % 2 to rotatedBounds)
+                    wct.setBounds(task.token, rotatedBounds)
+                }
+            }
+        }
+        rotationBoundsByDisplayId[displayId] = updatedBounds
     }
 
     private fun handleProjectedModeDisconnect(
@@ -2812,7 +2858,14 @@ class DesktopTasksController(
             // Otherwise, toggle to the default bounds.
             val taskBoundsBeforeMaximize = repository.removeBoundsBeforeMaximize(taskInfo.taskId)
             if (taskBoundsBeforeMaximize != null) {
-                destinationBounds.set(taskBoundsBeforeMaximize)
+                val stableBounds = Rect().also { displayLayout.getStableBounds(it) }
+                destinationBounds.set(
+                    fitBoundsToArea(
+                        taskBoundsBeforeMaximize,
+                        stableBounds,
+                        keepAspectRatio = !taskInfo.isResizeable,
+                    )
+                )
             } else {
                 if (ENABLE_WINDOWING_DYNAMIC_INITIAL_BOUNDS.isTrue()) {
                     destinationBounds.set(calculateInitialBounds(displayLayout, taskInfo))

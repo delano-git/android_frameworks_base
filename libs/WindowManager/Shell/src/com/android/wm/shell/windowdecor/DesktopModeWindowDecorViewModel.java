@@ -499,8 +499,8 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                 // Check if display has been rotated between portrait & landscape
                 if (displayId == taskInfo.displayId && (fromRotation % 2 != toRotation % 2)) {
                     final Rect validDragArea = decoration.getValidDragArea();
-                    // If not draggable, return
-                    if (validDragArea == null) return;
+                    // If not draggable, skip it
+                    if (validDragArea == null) continue;
                     // Check if the task bounds on the rotated display will be out of bounds.
                     // If so, then update task bounds to be within reachable area.
                     final Rect taskBounds = new Rect(
@@ -511,6 +511,7 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
                     }
                 }
             }
+            mDesktopTasksController.onDisplayRotating(displayId, fromRotation, toRotation, t);
         };
         mTaskPositionerFactory = taskPositionerFactory;
         mFocusTransitionObserver = focusTransitionObserver;

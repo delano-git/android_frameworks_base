@@ -53,6 +53,7 @@ import com.android.wm.shell.recents.RecentTasksController
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @JvmField
 val DESKTOP_MODE_INITIAL_BOUNDS_SCALE: Float =
@@ -204,6 +205,58 @@ fun calculateMaximizeBounds(displayLayout: DisplayLayout, taskInfo: RunningTaskI
             )
         return centerInArea(newSize, stableBounds, stableBounds.left, stableBounds.top)
     }
+}
+
+fun fitBoundsToArea(bounds: Rect, area: Rect, keepAspectRatio: Boolean): Rect {
+    if (bounds.isEmpty || area.isEmpty) return Rect(bounds)
+    var width = min(bounds.width(), area.width())
+    var height = min(bounds.height(), area.height())
+    if (keepAspectRatio) {
+        val scale = min(width.toFloat() / bounds.width(), height.toFloat() / bounds.height())
+        width = (bounds.width() * scale).toInt()
+        height = (bounds.height() * scale).toInt()
+    }
+    val left = bounds.left.coerceIn(area.left, area.right - width)
+    val top = bounds.top.coerceIn(area.top, area.bottom - height)
+    return Rect(left, top, left + width, top + height)
+}
+
+fun calculateRotatedBounds(
+    bounds: Rect,
+    oldStableBounds: Rect,
+    newStableBounds: Rect,
+    isResizeable: Boolean,
+): Rect {
+    if (bounds.isEmpty || oldStableBounds.isEmpty || newStableBounds.isEmpty) return Rect(bounds)
+    val fillsWidth = bounds.width() >= oldStableBounds.width()
+    val fillsHeight = bounds.height() >= oldStableBounds.height()
+    if (isResizeable && (fillsWidth || fillsHeight)) {
+        val scaleX = newStableBounds.width().toDouble() / oldStableBounds.width()
+        val scaleY = newStableBounds.height().toDouble() / oldStableBounds.height()
+        val scaled =
+            Rect(
+                newStableBounds.left + ((bounds.left - oldStableBounds.left) * scaleX).roundToInt(),
+                newStableBounds.top + ((bounds.top - oldStableBounds.top) * scaleY).roundToInt(),
+                newStableBounds.left +
+                    ((bounds.right - oldStableBounds.left) * scaleX).roundToInt(),
+                newStableBounds.top + ((bounds.bottom - oldStableBounds.top) * scaleY).roundToInt(),
+            )
+        return fitBoundsToArea(scaled, newStableBounds, keepAspectRatio = false)
+    }
+    val rotated = fitBoundsToArea(bounds, newStableBounds, keepAspectRatio = !isResizeable)
+    val oldWidthMargin = oldStableBounds.width() - bounds.width()
+    val oldHeightMargin = oldStableBounds.height() - bounds.height()
+    if (oldWidthMargin > 0) {
+        val offset = (bounds.left - oldStableBounds.left).coerceIn(0, oldWidthMargin)
+        val margin = newStableBounds.width() - rotated.width()
+        rotated.offsetTo(newStableBounds.left + offset * margin / oldWidthMargin, rotated.top)
+    }
+    if (oldHeightMargin > 0) {
+        val offset = (bounds.top - oldStableBounds.top).coerceIn(0, oldHeightMargin)
+        val margin = newStableBounds.height() - rotated.height()
+        rotated.offsetTo(rotated.left, newStableBounds.top + offset * margin / oldHeightMargin)
+    }
+    return rotated
 }
 
 /**
