@@ -21,6 +21,7 @@ import android.view.SurfaceControl
 import android.window.DesktopExperienceFlags
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
 import com.android.wm.shell.desktopmode.ShellDesktopState
+import com.android.wm.shell.windowdecor.extension.isFloatingFreeform
 
 /**
  * Controller to manage the indicators that show users the current position of the dragged window on
@@ -60,7 +61,8 @@ class MultiDisplayDragMoveIndicatorController(
                     DesktopExperienceFlags.ENABLE_BLOCK_NON_DESKTOP_DISPLAY_WINDOW_DRAG_BUGFIX
                         .isTrue
                 )
-                    shellDesktopState.isEligibleWindowDropTarget(displayId)
+                    shellDesktopState.isEligibleWindowDropTarget(displayId) ||
+                        (displayId == taskInfo.displayId && taskInfo.isFloatingFreeform)
                 else shellDesktopState.isDesktopModeSupportedOnDisplay(displayId)
             if (
                 (displayId == startDisplayId &&

@@ -560,8 +560,8 @@ public class DesktopModeTouchEventListener
 
                 if (DesktopExperienceFlags
                         .ENABLE_BLOCK_NON_DESKTOP_DISPLAY_WINDOW_DRAG_BUGFIX.isTrue()) {
-                    final boolean inDesktopModeDisplay = mShellDesktopState
-                            .isEligibleWindowDropTarget(e.getDisplayId());
+                    final boolean inDesktopModeDisplay =
+                            isEligibleWindowDropTarget(taskInfo, e.getDisplayId());
                     // TODO: b/418651425 - Use a more specific pointer icon when available.
                     final IBinder inputToken = v.getViewRootImpl() != null
                             ? v.getViewRootImpl().getInputToken() : null;
@@ -652,8 +652,7 @@ public class DesktopModeTouchEventListener
                             PointerIcon.TYPE_ARROW);
                     // If the cursor ends on a non-desktop-mode display, revert the window
                     // to its initial bounds prior to the drag starting.
-                    if (!mShellDesktopState
-                            .isEligibleWindowDropTarget(e.getDisplayId())) {
+                    if (!isEligibleWindowDropTarget(taskInfo, e.getDisplayId())) {
                         newTaskBounds.set(mOnDragStartInitialBounds);
                         debugLogD(
                                 "handleFreeformMotionEvent(%s) action=%s pointer in non-desktop"
@@ -709,6 +708,12 @@ public class DesktopModeTouchEventListener
             }
         }
         return true;
+    }
+
+    private boolean isEligibleWindowDropTarget(ActivityManager.RunningTaskInfo taskInfo,
+            int displayId) {
+        return mShellDesktopState.isEligibleWindowDropTarget(displayId)
+                || (displayId == taskInfo.displayId && TaskInfoKt.isFloatingFreeform(taskInfo));
     }
 
     private void updatePointerIcon(MotionEvent e, int dragPointerIdx, @Nullable IBinder inputToken,
